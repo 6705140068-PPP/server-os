@@ -1,0 +1,177 @@
+LAB 4 - APACHE IN-CLASS EXERCISE
+
+Group Members
+Eaindi Linn Moe Oo - 6705140069 
+Phone Pyae- 6705140070 
+Min Thu Kha-6705140031 
+Pyae Pyae Phyo- 6705140068 
+Soe Wai Yan Htet - 6705140049
+Date:5.10.2026
+========================================
+--- Task 1 ---
+HTTP status code counts:
+
+     17 200
+      4 404
+The site1 and site2 requests are not included in the main access.log because each virtual host uses its own CustomLog file.
+--- TASK 1C - BROWSER VS CURL ---
+
+The browser uses a Mozilla/5.0 User-Agent, while curl uses curl/8.5.0. The User-Agent helps administrators identify the client making the request.
+::1 - - [05/Oct/2026:09:05:23 +0000] "GET /missing-page.html HTTP/1.1" 404 436 "-" "curl/8.5.0"
+10.244.5.189 - - [05/Oct/2026:09:06:26 +0000] "GET / HTTP/1.1" 200 770 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0"
+10.244.5.189 - - [05/Oct/2026:09:06:26 +0000] "GET /favicon.ico HTTP/1.1" 404 436 "https://a76d378b6b3be0db-1-80.papa.r.killercoda.com/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0"
+--- TASK 2 ---
+
+Predictions:
+GET: 200
+POST: 200
+PUT: 405
+DELETE: 405
+
+Observed results:
+HTTP/1.1 200 OK
+HTTP/1.1 200 OK
+HTTP/1.1 405 Method Not Allowed
+HTTP/1.1 405 Method Not Allowed
+
+404 means the requested resource cannot be found.
+405 means the resource exists, but the requested HTTP method is not allowed.
+--- TASK 3 ---
+Method received: GET
+Query string: course=192-442&week=4
+Method received: POST
+Query string: 
+POST body: Eaindi Linn Moe Oo - 6705140069,Phone Pyae- 6705140070,Min Thu Kha-6705140031 ,Pyae Pyae Phyo- 6705140068 ,Soe Wai Yan Htet - 6705140049
+
+
+
+::1 - - [05/Oct/2026:09:15:49 +0000] "POST /cgi-bin/echo.sh HTTP/1.1" 200 330 "-" "curl/8.5.0"
+::1 - - [05/Oct/2026:09:16:42 +0000] "POST /cgi-bin/echo.sh HTTP/1.1" 200 330 "-" "curl/8.5.0"
+::1 - - [05/Oct/2026:09:22:31 +0000] "GET /cgi-bin/echo.sh?course=192-442&week=4 HTTP/1.1" 200 270 "-" "curl/8.5.0"
+::1 - - [05/Oct/2026:09:23:43 +0000] "POST /cgi-bin/echo.sh HTTP/1.1" 200 281 "-" "curl/8.5.0"
+
+--- SCENARIO ANSWERS ---
+
+--- SCENARIO A: FILE PERMISSION PROBLEM ---
+
+Prediction:
+403 Forbidden was expected.
+
+Observed result:
+403 Forbidden
+
+Log evidence:
+AH00132: file permissions deny server access: /var/www/html/about.html
+
+Diagnosis:
+The about.html file still existed, but Apache could not read it because the file permissions were changed to 000. Therefore, Apache returned 403 Forbidden.
+
+Fix:
+chmod 644 /var/www/html/about.html
+
+After fixing the permission, the page returned 200 OK.
+
+
+--- SCENARIO B: MISSING INDEX FILE ---
+
+Prediction:
+403 Forbidden was expected.
+
+Observed result:
+403 Forbidden
+
+Log evidence:
+AH01276: Cannot serve directory /var/www/site1/public_html/: No matching DirectoryIndex found, and server-generated directory index forbidden by Options directive.
+
+Diagnosis:
+The index.html file was removed from Site 1. Since directory listing was disabled by Options -Indexes, Apache could not show the folder contents and returned 403 Forbidden.
+
+Fix:
+mv /tmp/index.html /var/www/site1/public_html/
+
+After restoring the index.html file, Site 1 returned 200 OK.
+
+
+--- SCENARIO C: VIRTUAL HOST DISABLED ---
+
+Prediction:
+Site 1 was expected to stop working or show an error.
+
+Observed result:
+The request still worked, but the wrong webpage was displayed.
+
+Observed content:
+<title>192-442 Lab Server</title>
+
+Diagnosis:
+Site 1 was disabled, so Apache could not match site1.lab.local with the Site 1 virtual host. The default website was displayed instead.
+
+Fix:
+a2ensite site1.conf && systemctl reload apache2
+
+After enabling Site 1 again, the correct Site One page was displayed.
+
+
+--- SCENARIO D: APACHE SERVICE STOPPED ---
+
+Prediction:
+The website was expected to become unavailable.
+
+Observed result:
+000 http://localhost/
+curl exit status: 7
+
+Diagnosis:
+Apache was stopped, so no web server was listening on port 80. Because of this, curl could not connect and no normal HTTP status code was returned.
+
+This is different from a 500 error because a 500 means the server is running but has an internal problem. In this case, the server was not running.
+
+Fix:
+systemctl start apache2
+
+After starting Apache again, the website returned 200 OK.
+
+
+--- SCENARIO E: CONFIGURATION TYPO ---
+
+Prediction:
+The Apache configuration test was expected to fail.
+
+Observed result:
+Syntax error on line 237 of /etc/apache2/apache2.conf:
+Invalid command 'ServerNaem', perhaps misspelled or defined by a module not included in the server configuration.
+
+Diagnosis:
+ServerNaem was a typing mistake. The correct directive is ServerName. Because the configuration was invalid, Apache refused to reload it.
+
+The website still worked because Apache continued using the previous valid configuration.
+
+If Apache had been restarted instead of reloaded, it could have failed to start and the website could have gone offline.
+
+Fix:
+cp /root/apache2.conf.backup /etc/apache2/apache2.conf
+apache2ctl configtest
+systemctl reload apache2
+
+After restoring the configuration, configtest showed Syntax OK and the website returned 200 OK.
+
+--- REVIEW QUESTIONS ---
+
+1. What is the difference between sites-available and sites-enabled?
+
+sites-available stores all website configurations. sites-enabled contains the websites that are currently active.
+
+
+2. Why should ServerTokens Prod be set on a production server?
+
+It hides the Apache version and reduces information that attackers can see.
+
+
+3. A visitor gets a 403 Forbidden error. What are the first two things you check?
+
+First, check the file and folder permissions. Second, check the Apache directory configuration and access rules.
+
+
+4. You edited index.html but not apache2.conf. Do you need to reload Apache?
+
+No. Apache reads HTML files directly, so the changes appear without reloading. Reload is only needed for configuration changes.
